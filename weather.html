@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather Lookup</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: background 1s ease;
+    }
+
+    /* ─── SCENE LAYERS ─── */
+    #scene {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    /* SKY GRADIENTS */
+    body.sunny   { background: linear-gradient(180deg, #87ceeb 0%, #ffe066 100%); }
+    body.cloudy  { background: linear-gradient(180deg, #8a9bb5 0%, #c5cdd9 100%); }
+    body.rainy   { background: linear-gradient(180deg, #4a5568 0%, #718096 100%); }
+    body.snowy   { background: linear-gradient(180deg, #bdd5ea 0%, #e8edf2 100%); }
+    body.stormy  { background: linear-gradient(180deg, #1a202c 0%, #2d3748 100%); }
+    body.foggy   { background: linear-gradient(180deg, #9aa5b1 0%, #d1d5db 100%); }
+    body.default { background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%); }
+
+    /* ─── SUN ─── */
+    .sun {
+      position: absolute;
+      top: 60px; right: 100px;
+      width: 110px; height: 110px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fff7a1 30%, #ffd700 70%, #ff8c00 100%);
+      box-shadow: 0 0 60px 30px rgba(255,215,0,0.5);
+      animation: sunPulse 3s ease-in-out infinite;
+    }
+    .sun-ray {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 140px; height: 4px;
+      background: rgba(255,215,0,0.4);
+      transform-origin: left center;
+      border-radius: 2px;
+      animation: rayRotate 8s linear infinite;
+    }
+    @keyframes sunPulse {
+      0%,100% { box-shadow: 0 0 60px 30px rgba(255,215,0,0.5); }
+      50%      { box-shadow: 0 0 90px 50px rgba(255,215,0,0.7); }
+    }
+    @keyframes rayRotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    /* ─── CLOUDS ─── */
+    .cloud {
+      position: absolute;
+      background: #fff;
+      border-radius: 50px;
+      opacity: 0.9;
+      animation: cloudDrift linear infinite;
+    }
+    .cloud::before, .cloud::after {
+      content: '';
+      position: absolute;
+      background: inherit;
+      border-radius: 50%;
+    }
+    .cloud-dark { background: #8a9bb5; opacity: 0.85; }
+
+    @keyframes cloudDrift {
+      from { transform: translateX(-300px); }
+      to   { transform: translateX(calc(100vw + 300px)); }
+    }
+
+    /* ─── RAIN ─── */
+    .rain-container {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .raindrop {
+      position: absolute;
+      top: -20px;
+      width: 2px;
+      background: linear-gradient(transparent, rgba(174,214,241,0.8));
+      border-radius: 2px;
+      animation: fall linear infinite;
+    }
+    @keyframes fall {
+      to { transform: translateY(110vh) translateX(-30px); opacity: 0.3; }
+    }
+
+    /* ─── SNOW ─── */
+    .snowflake {
+      position: absolute;
+      top: -20px;
+      color: #fff;
+      font-size: 1.2em;
+      opacity: 0.85;
+      animation: snowFall linear infinite;
+      user-select: none;
+    }
+    @keyframes snowFall {
+      to { transform: translateY(110vh) rotate(360deg); opacity: 0.2; }
+    }
+
+    /* ─── LIGHTNING ─── */
+    .lightning {
+      position: fixed;
+      inset: 0;
+      background: rgba(255,255,255,0);
+      pointer-events: none;
+      animation: strike 6s ease-in-out infinite;
+    }
+    .bolt {
+      position: absolute;
+      top: 0; left: 50%;
+      transform: translateX(-50%);
+      font-size: 8rem;
+      color: #fffde7;
+      text-shadow: 0 0 20px #fff, 0 0 40px #ffe082;
+      opacity: 0;
+      animation: boltFlash 6s ease-in-out infinite;
+    }
+    @keyframes strike {
+      0%,48%,52%,100% { background: rgba(255,255,255,0); }
+      50% { background: rgba(255,255,255,0.15); }
+    }
+    @keyframes boltFlash {
+      0%,47%,53%,100% { opacity: 0; }
+      49%,51% { opacity: 1; }
+    }
+
+    /* ─── FOG ─── */
+    .fog-layer {
+      position: absolute;
+      inset: 0;
+      background: rgba(200,210,220,0.35);
+      animation: fogDrift 8s ease-in-out infinite alternate;
+    }
+    .fog-layer:nth-child(2) { animation-delay: -4s; opacity: 0.5; }
+    @keyframes fogDrift {
+      from { transform: translateX(-40px) scaleY(1); }
+      to   { transform: translateX(40px) scaleY(1.05); }
+    }
+
+    /* ─── CARD ─── */
+    #card {
+      position: relative;
+      z-index: 10;
+      background: rgba(255,255,255,0.18);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 24px;
+      padding: 40px 50px;
+      width: 420px;
+      max-width: 95vw;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.25);
+      text-align: center;
+      color: #fff;
+    }
+
+    #card h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    #card p.sub {
+      font-size: 0.9rem;
+      opacity: 0.8;
+      margin-bottom: 28px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    #zipInput {
+      flex: 1;
+      padding: 14px 18px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      background: rgba(255,255,255,0.25);
+      color: #fff;
+      outline: none;
+      text-align: center;
+      letter-spacing: 2px;
+    }
+    #zipInput::placeholder { color: rgba(255,255,255,0.6); letter-spacing: 1px; }
+    #zipInput:focus { background: rgba(255,255,255,0.35); }
+
+    #searchBtn {
+      padding: 14px 20px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.3);
+      color: #fff;
+      font-size: 1.1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #searchBtn:hover { background: rgba(255,255,255,0.45); }
+
+    /* RESULTS */
+    #result { display: none; }
+    .weather-icon { font-size: 5rem; margin-bottom: 10px; line-height: 1; }
+    .city-name { font-size: 1.3rem; font-weight: 600; opacity: 0.9; }
+    .temp { font-size: 3.5rem; font-weight: 800; line-height: 1.1; }
+    .feels { font-size: 0.85rem; opacity: 0.75; margin-top: 4px; }
+    .condition { font-size: 1.1rem; margin: 10px 0 16px; opacity: 0.9; }
+
+    .details {
+      display: flex;
+      justify-content: space-around;
+      border-top: 1px solid rgba(255,255,255,0.2);
+      padding-top: 16px;
+      margin-top: 6px;
+    }
+    .detail-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .detail-item span:first-child { font-size: 1.4rem; }
+    .detail-label { font-size: 0.7rem; opacity: 0.65; text-transform: uppercase; letter-spacing: 1px; }
+    .detail-value { font-size: 0.95rem; font-weight: 600; }
+
+    #error { color: #fca5a5; font-size: 0.9rem; margin-top: 8px; min-height: 20px; }
+    #loading { font-size: 0.9rem; opacity: 0.7; margin-top: 8px; display: none; }
+  </style>
+</head>
+<body class="default">
+
+  <div id="scene"></div>
+
+  <div id="card">
+    <h1>⛅ Weather Now</h1>
+    <p class="sub">Enter your ZIP code to see live weather</p>
+
+    <div class="input-row">
+      <input id="zipInput" type="text" maxlength="5" placeholder="Enter ZIP" inputmode="numeric" />
+      <button id="searchBtn" onclick="fetchWeather()">🔍</button>
+    </div>
+
+    <div id="loading">Fetching weather…</div>
+    <div id="error"></div>
+
+    <div id="result">
+      <div class="weather-icon" id="wIcon"></div>
+      <div class="city-name" id="cityName"></div>
+      <div class="temp" id="tempVal"></div>
+      <div class="feels" id="feelsLike"></div>
+      <div class="condition" id="condText"></div>
+      <div class="details">
+        <div class="detail-item">
+          <span>💧</span>
+          <div class="detail-label">Humidity</div>
+          <div class="detail-value" id="humidity">—</div>
+        </div>
+        <div class="detail-item">
+          <span>💨</span>
+          <div class="detail-label">Wind</div>
+          <div class="detail-value" id="wind">—</div>
+        </div>
+        <div class="detail-item">
+          <span>👁️</span>
+          <div class="detail-label">Visibility</div>
+          <div class="detail-value" id="visibility">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── WMO code → condition mapping ──
+    function decodeWMO(code, isDay) {
+      if (code === 0)              return { label: 'Clear Sky',           type: isDay ? 'sunny' : 'clear-night', emoji: isDay ? '☀️' : '🌙' };
+      if (code <= 2)               return { label: 'Partly Cloudy',       type: 'cloudy',  emoji: '⛅' };
+      if (code === 3)              return { label: 'Overcast',            type: 'cloudy',  emoji: '☁️' };
+      if ([45,48].includes(code))  return { label: 'Foggy',              type: 'foggy',   emoji: '🌫️' };
+      if ([51,53,55].includes(code))return { label: 'Drizzle',           type: 'rainy',   emoji: '🌦️' };
+      if ([56,57].includes(code))  return { label: 'Freezing Drizzle',   type: 'snowy',   emoji: '🌨️' };
+      if ([61,63,65].includes(code))return { label: 'Rain',              type: 'rainy',   emoji: '🌧️' };
+      if ([66,67].includes(code))  return { label: 'Freezing Rain',      type: 'snowy',   emoji: '🌨️' };
+      if ([71,73,75,77].includes(code))return { label: 'Snow',           type: 'snowy',   emoji: '❄️' };
+      if ([80,81,82].includes(code))return { label: 'Rain Showers',      type: 'rainy',   emoji: '🌧️' };
+      if ([85,86].includes(code))  return { label: 'Snow Showers',       type: 'snowy',   emoji: '🌨️' };
+      if (code === 95)             return { label: 'Thunderstorm',        type: 'stormy',  emoji: '⛈️' };
+      if ([96,99].includes(code))  return { label: 'Thunderstorm + Hail',type: 'stormy',  emoji: '⛈️' };
+      return { label: 'Unknown', type: 'default', emoji: '🌡️' };
+    }
+
+    async function fetchWeather() {
+      const zip = document.getElementById('zipInput').value.trim();
+      const errEl = document.getElementById('error');
+      const loadEl = document.getElementById('loading');
+      errEl.textContent = '';
+
+      if (!/^\d{5}$/.test(zip)) {
+        errEl.textContent = 'Please enter a valid 5-digit ZIP code.';
+        return;
+      }
+
+      loadEl.style.display = 'block';
+      document.getElementById('result').style.display = 'none';
+
+      try {
+        // Step 1: ZIP → lat/lon/city
+        const geoRes = await fetch(`https://api.zippopotam.us/us/${zip}`);
+        if (!geoRes.ok) throw new Error('ZIP code not found.');
+        const geoData = await geoRes.json();
+        const place = geoData.places[0];
+        const lat = parseFloat(place.latitude);
+        const lon = parseFloat(place.longitude);
+        const city = `${place['place name']}, ${place['state abbreviation']}`;
+
+        // Step 2: lat/lon → weather (Open-Meteo, free, no key)
+        const wxUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+          + `&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,visibility,weather_code,is_day`
+          + `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto`;
+        const wxRes = await fetch(wxUrl);
+        if (!wxRes.ok) throw new Error('Weather data unavailable.');
+        const wx = await wxRes.json();
+        const c = wx.current;
+
+        const cond = decodeWMO(c.weather_code, c.is_day === 1);
+        displayWeather({ city, cond, c });
+      } catch (e) {
+        errEl.textContent = e.message || 'Something went wrong. Try again.';
+      } finally {
+        loadEl.style.display = 'none';
+      }
+    }
+
+    function displayWeather({ city, cond, c }) {
+      document.getElementById('cityName').textContent = city;
+      document.getElementById('wIcon').textContent = cond.emoji;
+      document.getElementById('tempVal').textContent = `${Math.round(c.temperature_2m)}°F`;
+      document.getElementById('feelsLike').textContent = `Feels like ${Math.round(c.apparent_temperature)}°F`;
+      document.getElementById('condText').textContent = cond.label;
+      document.getElementById('humidity').textContent = `${c.relative_humidity_2m}%`;
+      document.getElementById('wind').textContent = `${Math.round(c.wind_speed_10m)} mph`;
+      const visMiles = c.visibility != null ? (c.visibility / 1609).toFixed(1) + ' mi' : '—';
+      document.getElementById('visibility').textContent = visMiles;
+      document.getElementById('result').style.display = 'block';
+
+      applyScene(cond.type);
+    }
+
+    // ── Scene builder ──
+    function applyScene(type) {
+      document.body.className = type === 'clear-night' ? 'default' : type;
+      const scene = document.getElementById('scene');
+      scene.innerHTML = '';
+
+      if (type === 'sunny')       buildSunny(scene);
+      else if (type === 'cloudy') buildCloudy(scene, false);
+      else if (type === 'rainy')  buildRainy(scene);
+      else if (type === 'snowy')  buildSnowy(scene);
+      else if (type === 'stormy') buildStormy(scene);
+      else if (type === 'foggy')  buildFoggy(scene);
+      else                         buildNight(scene);
+    }
+
+    function buildSunny(scene) {
+      const sun = el('div', 'sun');
+      for (let i = 0; i < 12; i++) {
+        const r = el('div', 'sun-ray');
+        r.style.transform = `translateX(-50%) translateY(-50%) rotate(${i * 30}deg)`;
+        r.style.top = '50%'; r.style.left = '50%';
+        r.style.transformOrigin = '0 0';
+        sun.appendChild(r);
+      }
+      scene.appendChild(sun);
+      addClouds(scene, 2, false);
+    }
+
+    function buildCloudy(scene, dark) {
+      addClouds(scene, 5, dark);
+    }
+
+    function buildRainy(scene) {
+      addClouds(scene, 5, true);
+      const rain = el('div', 'rain-container');
+      for (let i = 0; i < 120; i++) {
+        const d = el('div', 'raindrop');
+        d.style.left = `${Math.random() * 100}%`;
+        d.style.height = `${15 + Math.random() * 25}px`;
+        d.style.animationDuration = `${0.5 + Math.random() * 0.6}s`;
+        d.style.animationDelay = `${Math.random() * 2}s`;
+        d.style.opacity = 0.5 + Math.random() * 0.5;
+        rain.appendChild(d);
+      }
+      scene.appendChild(rain);
+    }
+
+    function buildSnowy(scene) {
+      addClouds(scene, 4, false);
+      const flakes = ['❄', '❅', '❆', '*'];
+      for (let i = 0; i < 60; i++) {
+        const s = el('div', 'snowflake');
+        s.textContent = flakes[Math.floor(Math.random() * flakes.length)];
+        s.style.left = `${Math.random() * 100}%`;
+        s.style.fontSize = `${0.7 + Math.random() * 1.4}em`;
+        s.style.animationDuration = `${3 + Math.random() * 5}s`;
+        s.style.animationDelay = `${Math.random() * 5}s`;
+        scene.appendChild(s);
+      }
+    }
+
+    function buildStormy(scene) {
+      addClouds(scene, 6, true);
+      const rain = el('div', 'rain-container');
+      for (let i = 0; i < 160; i++) {
+        const d = el('div', 'raindrop');
+        d.style.left = `${Math.random() * 100}%`;
+        d.style.height = `${20 + Math.random() * 30}px`;
+        d.style.animationDuration = `${0.3 + Math.random() * 0.4}s`;
+        d.style.animationDelay = `${Math.random() * 1.5}s`;
+        d.style.opacity = 0.7;
+        d.style.width = '2px';
+        rain.appendChild(d);
+      }
+      scene.appendChild(rain);
+      const lg = el('div', 'lightning');
+      const bolt = el('div', 'bolt');
+      bolt.textContent = '⚡';
+      lg.appendChild(bolt);
+      scene.appendChild(lg);
+    }
+
+    function buildFoggy(scene) {
+      addClouds(scene, 3, false);
+      for (let i = 0; i < 3; i++) {
+        scene.appendChild(el('div', 'fog-layer'));
+      }
+    }
+
+    function buildNight(scene) {
+      for (let i = 0; i < 80; i++) {
+        const s = el('div');
+        s.style.cssText = `
+          position:absolute;
+          width:${1 + Math.random() * 2}px;
+          height:${1 + Math.random() * 2}px;
+          background:#fff;
+          border-radius:50%;
+          top:${Math.random() * 70}%;
+          left:${Math.random() * 100}%;
+          opacity:${0.4 + Math.random() * 0.6};
+          animation: starTwinkle ${2 + Math.random() * 3}s ease-in-out infinite alternate;
+          animation-delay:${Math.random() * 3}s;
+        `;
+        scene.appendChild(s);
+      }
+      // inject twinkle keyframe once
+      if (!document.getElementById('starKF')) {
+        const st = document.createElement('style');
+        st.id = 'starKF';
+        st.textContent = '@keyframes starTwinkle { from{opacity:0.2} to{opacity:1} }';
+        document.head.appendChild(st);
+      }
+    }
+
+    function addClouds(scene, count, dark) {
+      const cls = dark ? 'cloud cloud-dark' : 'cloud';
+      const sizes = [
+        { w: 180, h: 55, top: '8%',  dur: 22 },
+        { w: 220, h: 65, top: '15%', dur: 30 },
+        { w: 150, h: 45, top: '5%',  dur: 18 },
+        { w: 260, h: 75, top: '22%', dur: 35 },
+        { w: 200, h: 60, top: '12%', dur: 25 },
+        { w: 170, h: 50, top: '18%', dur: 20 },
+      ];
+      for (let i = 0; i < count; i++) {
+        const s = sizes[i % sizes.length];
+        const c = el('div', cls);
+        c.style.cssText = `width:${s.w}px;height:${s.h}px;top:${s.top};left:-${s.w}px;
+          animation-duration:${s.dur}s;animation-delay:-${Math.random()*s.dur}s;`;
+        c.style.transform = `scale(${0.7 + Math.random() * 0.6})`;
+        // bumps
+        const b1 = el('div'); b1.style.cssText = `width:${s.h*1.4}px;height:${s.h*1.4}px;top:-${s.h*0.6}px;left:${s.w*0.2}px;background:inherit;border-radius:50%;`;
+        const b2 = el('div'); b2.style.cssText = `width:${s.h}px;height:${s.h}px;top:-${s.h*0.3}px;left:${s.w*0.5}px;background:inherit;border-radius:50%;`;
+        c.appendChild(b1); c.appendChild(b2);
+        scene.appendChild(c);
+      }
+    }
+
+    function el(tag, cls) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      return e;
+    }
+
+    // Allow Enter key
+    document.getElementById('zipInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') fetchWeather();
+    });
+  </script>
+</body>
+</html>
